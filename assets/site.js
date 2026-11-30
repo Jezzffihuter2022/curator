@@ -46,7 +46,7 @@ function renderChrome() {
       '<button class="lightbox-nav lightbox-next" id="lightboxNext" onclick="event.stopPropagation();stepLightbox(1)" aria-label="下一件">›</button>' +
       '<img id="lightboxImg" src="" alt="">' +
       '<div class="lightbox-info"><div class="lightbox-title" id="lightboxTitle"></div><div class="lightbox-desc" id="lightboxDesc"></div>' +
-        '<a id="lightboxArticleLink" href="#" style="display:none;margin-top:11px;padding:7px 20px;border:1px solid rgba(245,240,232,0.5);border-radius:2px;color:#F5F0E8;font-family:var(--serif);font-size:var(--fs-small);letter-spacing:2px;text-decoration:none;cursor:pointer;transition:background 0.2s;" onclick="event.stopPropagation()" onmouseover="this.style.background=\'rgba(245,240,232,0.1)\'" onmouseout="this.style.background=\'transparent\'">阅读札记</a>' +
+        '<a id="lightboxArticleLink" href="#" style="display:none;margin-top:11px;padding:7px 20px;border:1px solid rgba(245,240,232,0.5);border-radius:2px;color:#F5F0E8;font-family:var(--serif);font-size:var(--fs-small);letter-spacing:2px;text-decoration:none;cursor:pointer;transition:background 0.2s;" onclick="articleFromLightbox(event)" onmouseover="this.style.background=\'rgba(245,240,232,0.1)\'" onmouseout="this.style.background=\'transparent\'">阅读札记</a>' +
       '</div>' +
     '</div>' +
 
@@ -272,12 +272,13 @@ function openLightbox(id) {
   document.getElementById("lightboxTitle").textContent = item.title || item.caption || '';
   document.getElementById("lightboxDesc").textContent = item.description || '';
   const linkEl = document.getElementById("lightboxArticleLink");
-  if (item.articleLink) { linkEl.style.display = 'inline-block'; linkEl.href = articleUrl(item.articleLink); }
+  if (item.articleLink) { linkEl.style.display = 'inline-block'; linkEl.href = articleUrl(item.articleLink); linkEl.dataset.article = item.articleLink; }
   else { linkEl.style.display = 'none'; }
   lightboxCurrent = id;
   const canStep = lightboxIds.length > 1 && lightboxIds.includes(id);
   document.getElementById("lightboxPrev").style.display = canStep ? 'block' : 'none';
   document.getElementById("lightboxNext").style.display = canStep ? 'block' : 'none';
+  document.getElementById("articleModal").classList.remove("open");   /* one overlay at a time */
   document.getElementById("lightbox").classList.add("open");
   document.body.style.overflow = 'hidden';
   setHash(id);
@@ -367,6 +368,28 @@ function closeLightbox(e) {
 }
 
 /* ---------- Article modal ---------- */
+/* Articles open over whatever page the visitor is on, so closing one returns to that page (a jewellery page stays
+   a jewellery page). The link keeps its /chronicles/#id href for opening in a new tab. */
+function articleFromLightbox(e) {
+  e.stopPropagation();
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;   /* new tab or window: follow the href */
+  e.preventDefault();
+  openArticle(e.currentTarget.dataset.article);
+}
+/* Is this item's lightbox available on the current page? */
+function itemShownHere(item) {
+  return currentPage === "gallery" ||
+    currentPage === (item.id.startsWith("r") ? "regalia" : "treasures") ||
+    (currentPage === "departures" && item.forSale) ||
+    (currentPage === "cabinet" && featuredIds.includes(item.id));
+}
+/* "查看藏品" inside an article: open the item here when this page shows it, otherwise go to its section page. */
+function itemFromArticle(e, id) {
+  const item = allItems().find(i => i.id === id);
+  if (!item || !itemShownHere(item) || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+  e.preventDefault();
+  openLightbox(id);
+}
 function openArticle(id) {
   const a = collection.chronicles.find(c => c.id === id); if (!a) return;
   const container = document.getElementById("articleImgContainer");
@@ -399,9 +422,10 @@ function openArticle(id) {
   document.getElementById("articleItemLink").innerHTML = linked.length === 0 ? '' :
     '<div class="article-item-link">' +
       '<div class="article-item-link-label">查看藏品</div>' +
-      linked.map(i => '<div class="article-item-link-name"><a href="' + itemUrl(i) + '">↗ ' + i.title + '</a></div>').join('') +
+      linked.map(i => '<div class="article-item-link-name"><a href="' + itemUrl(i) + '" onclick="itemFromArticle(event,\'' + i.id + '\')">↗ ' + i.title + '</a></div>').join('') +
     '</div>';
 
+  document.getElementById("lightbox").classList.remove("open");   /* one overlay at a time */
   document.getElementById("articleModal").classList.add("open");
   document.body.style.overflow = "hidden";
   setHash(id);
@@ -418,13 +442,9 @@ function closeArticle(e) {
 function openFromHash() {
   const id = location.hash.replace("#", "");
   if (!id || id.startsWith("group-")) return;
-  if (currentPage === "chronicles" && collection.chronicles.some(c => c.id === id)) { openArticle(id); return; }
+  if (collection.chronicles.some(c => c.id === id)) { openArticle(id); return; }
   const item = allItems().find(i => i.id === id);
-  if (!item) return;
-  const here = currentPage === "gallery" ||
-    currentPage === (item.id.startsWith("r") ? "regalia" : "treasures") ||
-    (currentPage === "departures" && item.forSale);
-  if (here) openLightbox(id);
+  if (item && itemShownHere(item)) openLightbox(id);
 }
 
 window.addEventListener("hashchange", openFromHash);
@@ -437,7 +457,7 @@ document.addEventListener("keydown", e => {
   if (document.getElementById("curatorNoteModal").classList.contains("open")) closeCuratorNote();
 });
 
-Object.assign(window, { openLightbox, closeLightbox, stepLightbox, openArticle, closeArticle, toggleFilter,
+Object.assign(window, { openLightbox, closeLightbox, stepLightbox, openArticle, closeArticle, articleFromLightbox, itemFromArticle, toggleFilter,
   openCuratorNote, closeCuratorNote });
 
 renderChrome();
