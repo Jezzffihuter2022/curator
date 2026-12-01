@@ -44,7 +44,7 @@ function renderChrome() {
       '<button class="lightbox-close" onclick="closeLightbox(event)">✕</button>' +
       '<button class="lightbox-nav lightbox-prev" id="lightboxPrev" onclick="event.stopPropagation();stepLightbox(-1)" aria-label="上一件">‹</button>' +
       '<button class="lightbox-nav lightbox-next" id="lightboxNext" onclick="event.stopPropagation();stepLightbox(1)" aria-label="下一件">›</button>' +
-      '<img id="lightboxImg" src="" alt="">' +
+      '<picture><source id="lightboxSrc" type="image/webp"><img id="lightboxImg" src="" alt=""></picture>' +
       '<div class="lightbox-info"><div class="lightbox-title" id="lightboxTitle"></div><div class="lightbox-desc" id="lightboxDesc"></div>' +
         '<a id="lightboxArticleLink" href="#" style="display:none;margin-top:11px;padding:7px 20px;border:1px solid rgba(245,240,232,0.5);border-radius:2px;color:#F5F0E8;font-family:var(--serif);font-size:var(--fs-small);letter-spacing:2px;text-decoration:none;cursor:pointer;transition:background 0.2s;" onclick="articleFromLightbox(event)" onmouseover="this.style.background=\'rgba(245,240,232,0.1)\'" onmouseout="this.style.background=\'transparent\'">阅读札记</a>' +
       '</div>' +
@@ -88,8 +88,56 @@ function parseYear(y) {
   return isNaN(n) ? 9999 : n;
 }
 
+/* ---------- Responsive images ----------
+   tools/responsive.py writes WebP copies of every image at several widths (480, 800, 1200, and 1600/2400 where a
+   _large file allows) and lists them in assets/img-sizes.js. Each image is emitted as a <picture> whose srcset holds
+   those widths and whose sizes says how wide the image is drawn in that layout, so the browser downloads the
+   smallest copy that fills the space at the screen's pixel density. The original JPG stays as the fallback src. */
+const IMG_SIZES = window.IMG_SIZES || {};
+const SIZES = {
+  card: "(max-width: 1239px) 50vw, 300px",               /* two columns on phones and mid widths, 297 px cards from 1240 px */
+  gallery: "(max-width: 640px) 34vw, (max-width: 1239px) 25vw, 310px",
+  articleHalf: "(max-width: 640px) 100vw, 360px",         /* two-column article grids; one column on phones */
+  articleFull: "(max-width: 640px) 100vw, 720px",
+};
+function variantSrcset(src) {
+  const m = IMG_SIZES[src];
+  if (!m || !m.w.length) return "";
+  const stem = src.replace(/\.[a-z]+$/i, "");
+  return m.w.map(w => stem + "_w" + w + ".webp " + w + "w").join(", ");
+}
+function fullImage(src) { const m = IMG_SIZES[src]; return m ? m.full : src; }
+function picture(src, sizes, attrs) {
+  const set = variantSrcset(src);
+  const img = '<img src="' + src + '" data-full="' + fullImage(src) + '" ' + (attrs || '') + '>';
+  return set ? '<picture><source type="image/webp" srcset="' + set + '" sizes="' + sizes + '">' + img + '</picture>' : img;
+}
+/* Pinch-zoom does not make browsers fetch a larger srcset candidate, so once the visitor zooms in (visual viewport
+   scale above 1.15) the lightbox image and the open article's images are replaced by their full-size file. The full
+   file is loaded in the background first and swapped in only when ready, and only if the same image is still shown. */
+function upgradeImage(img) {
+  const full = img.dataset.full;
+  if (!full || img.dataset.zoomed) return;
+  img.dataset.zoomed = "1";
+  const pre = new Image();
+  pre.onload = () => {
+    if (img.dataset.full !== full) return;
+    const source = img.parentNode && img.parentNode.tagName === "PICTURE" ? img.parentNode.querySelector("source") : null;
+    if (source) source.removeAttribute("srcset");
+    img.src = full;
+  };
+  pre.src = full;
+}
+function upgradeOnZoom() {
+  const vv = window.visualViewport;
+  if (!vv || vv.scale < 1.15) return;
+  if (document.getElementById("lightbox").classList.contains("open")) upgradeImage(document.getElementById("lightboxImg"));
+  if (document.getElementById("articleModal").classList.contains("open")) document.querySelectorAll("#articleImgContainer img").forEach(upgradeImage);
+}
+if (window.visualViewport) window.visualViewport.addEventListener("resize", upgradeOnZoom);
+
 function renderCard(item, index, hideTags) {
-  const img = item.image ? '<img src="' + item.image + '" alt="' + item.title + '" loading="lazy">' : '<span class="item-placeholder">✦</span>';
+  const img = item.image ? picture(item.image, SIZES.card, 'alt="' + item.title + '" loading="lazy"') : '<span class="item-placeholder">✦</span>';
   const tag = (!hideTags && item.forSale) ? '<span class="item-tag sale">可出让</span>' : '';
   return '<div class="item-card" style="animation:fadeIn 0.4s ease ' + (index * 0.06) + 's both" onclick="openLightbox(\'' + item.id + '\')">' +
     '<div class="item-image">' + img + '</div><div class="item-info"><div class="item-title">' + item.title + '</div>' +
@@ -188,7 +236,7 @@ function renderGallery() {
   lightboxIds = items.map(i => i.id);
   document.getElementById("page").innerHTML =
     '<div class="gallery-grid" style="padding-top:var(--edge)">' +
-      items.map(i => '<div class="gallery-item" onclick="openLightbox(\'' + i.id + '\')"><img src="' + i.image + '" alt="' + i.title + '" loading="lazy" onerror="this.parentNode.style.display=\'none\'"></div>').join("") +
+      items.map(i => '<div class="gallery-item" onclick="openLightbox(\'' + i.id + '\')">' + picture(i.image, SIZES.gallery, 'alt="' + i.title + '" loading="lazy" onerror="this.closest(\'.gallery-item\').style.display=\'none\'"') + '</div>').join("") +
     '</div>';
 }
 
@@ -268,7 +316,11 @@ function setHash(id) { history.replaceState(null, "", id ? "#" + id : location.p
 function openLightbox(id) {
   const item = allItems().find(i => i.id === id);
   if (!item || !item.image) return;
-  document.getElementById("lightboxImg").src = item.image.replace("_standard.jpg", "_large.jpg");
+  const lbImg = document.getElementById("lightboxImg"), lbSrc = document.getElementById("lightboxSrc"), set = variantSrcset(item.image);
+  lbImg.dataset.full = fullImage(item.image); lbImg.dataset.zoomed = "";
+  lbSrc.setAttribute("sizes", lightboxFit ? lightboxFit.width + "px" : Math.round(Math.min(window.innerWidth, window.innerHeight * RATIO_W_H)) + "px");
+  if (set) lbSrc.setAttribute("srcset", set); else lbSrc.removeAttribute("srcset");
+  lbImg.src = set ? item.image : fullImage(item.image);   /* the variants carry the detail; the JPG is the fallback */
   document.getElementById("lightboxTitle").textContent = item.title || item.caption || '';
   document.getElementById("lightboxDesc").textContent = item.description || '';
   const linkEl = document.getElementById("lightboxArticleLink");
@@ -283,6 +335,7 @@ function openLightbox(id) {
   document.body.style.overflow = 'hidden';
   setHash(id);
   prepareFonts().then(fitLightbox);
+  upgradeOnZoom();   /* stepping to the next item while zoomed in */
 }
 
 /* Lay out the lightbox so that image, title, text and button share one screen. The text block is
@@ -323,6 +376,7 @@ function fitLightbox() {
   }
   const width = lightboxFit.width;
   img.style.width = width + "px"; img.style.height = Math.round(width / ratio) + "px"; img.style.maxHeight = "none"; img.style.maxWidth = "none";
+  document.getElementById("lightboxSrc").setAttribute("sizes", width + "px");   /* the drawn width picks the variant */
   info.style.width = width + "px";
 }
 const RATIO_W_H = 3 / 4;   /* every standard and large image is 3:4 */
@@ -393,7 +447,8 @@ function itemFromArticle(e, id) {
 function openArticle(id) {
   const a = collection.chronicles.find(c => c.id === id); if (!a) return;
   const container = document.getElementById("articleImgContainer");
-  const imgEl = src => '<img src="' + src + '" alt="" loading="lazy">';
+  const half = ["side", "grid4", "grid6", "grid3left"].includes(a.imageLayout);
+  const imgEl = src => picture(src, half ? SIZES.articleHalf : SIZES.articleFull, 'alt="" loading="lazy"');
   const imgs = [a.image, a.image2, a.image3, a.image4, a.image5, a.image6, a.image7, a.image8].filter(Boolean);
   if (a.imageLayout === "stack") {
     container.innerHTML = '<div class="article-img-stack">' + imgs.slice(0, 2).map(imgEl).join('') + '</div>';
@@ -409,7 +464,7 @@ function openArticle(id) {
       '<div class="article-img-grid3left-stack">' + imgs.slice(1, 3).map(imgEl).join('') + '</div>' +
     '</div>';
   } else if (a.image) {
-    container.innerHTML = '<img class="article-modal-img" src="' + a.image + '" alt="">';
+    container.innerHTML = picture(a.image, SIZES.articleFull, 'class="article-modal-img" alt=""');
   } else {
     container.innerHTML = '';
   }
