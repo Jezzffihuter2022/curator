@@ -45,7 +45,7 @@ REMOVE_HANGER = {"r009", "r012", "r014"}
 # Garments photographed on a dress form: the pole and base below the form are removed, the form stays.
 REMOVE_STAND = {"r013"}
 # Detail photographs that show the whole object and whose cover is a cut-out are cut out the same way.
-CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002d", "c015d",
+CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002d", "c002e", "c015d",   # 2026-12: c002e (t012 oblique) added
                      "c016b", "c016c", "c016d", "c016e", "c016f", "c016g", "c016h"}
 # Detail photographs whose top strip shows the chain the object hangs from: the fraction of the height cut off before
 # the cut-out, just above the object's own ring.
