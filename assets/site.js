@@ -45,6 +45,7 @@ function renderChrome() {
       '<button class="lightbox-nav lightbox-prev" id="lightboxPrev" onclick="event.stopPropagation();stepLightbox(-1)" aria-label="上一幅">‹</button>' +
       '<button class="lightbox-nav lightbox-next" id="lightboxNext" onclick="event.stopPropagation();stepLightbox(1)" aria-label="下一幅">›</button>' +
       '<picture><source id="lightboxSrc" type="image/webp"><img id="lightboxImg" src="" alt=""></picture>' +
+      '<div class="lightbox-spin" id="lightboxSpin"></div>' +   /* 2026-12 (added): shown only while a slow image loads */
       '<div class="lightbox-info"><div class="lightbox-dots" id="lightboxDots"></div><div class="lightbox-title" id="lightboxTitle"></div><div class="lightbox-desc" id="lightboxDesc"></div>' +
         '<a id="lightboxArticleLink" href="#" style="display:none;margin-top:11px;padding:7px 20px;border:1px solid rgba(245,240,232,0.5);border-radius:2px;color:#F5F0E8;font-family:var(--serif);font-size:var(--fs-small);letter-spacing:2px;text-decoration:none;cursor:pointer;transition:background 0.2s;" onclick="articleFromLightbox(event)" onmouseover="this.style.background=\'rgba(245,240,232,0.1)\'" onmouseout="this.style.background=\'transparent\'">阅读札记</a>' +
       '</div>' +
@@ -327,22 +328,94 @@ function itemEssayImages(item) {
   const rest = ["image", "image2", "image3", "image4", "image5", "image6", "image7", "image8"].map(k => a[k]).filter(s => s && !covers.has(s));
   return [item.image, ...rest];
 }
-/* 2026-12 (added). Show image n of the open item, mark its dot, and fetch the next image in the background. */
+/* 2026-12 (rewritten for speed). The lightbox picks its file itself instead of leaving the choice to a srcset:
+   - the drawn width is known before the fonts have loaded (lightboxWidth), so the first opening no longer fetches a
+     1200 px file and then a second, smaller one once the layout is measured;
+   - the pixel density is capped at 2: at the 223 px a phone draws, a 480 px file is indistinguishable from an 800 px
+     one, and pinch-zoom still swaps in the full file (upgradeImage);
+   - on opening, a small copy of every image of the item is fetched in parallel and the sharp copies of the neighbours
+     after the current one, so a dot shows at once (small copy first, sharp copy when it arrives);
+   - when nothing of the new image is at hand, the old one is dimmed and a spinner shown, but only after 200 ms. */
+const LB_DPR_CAP = 2;
+const lbLoads = new Map();   /* url -> Promise resolved when the file is decoded; keeps each file to a single request */
+let lbToken = 0, lbStaleTimer = null;
+function lbLoad(url, high) {
+  if (!lbLoads.has(url)) {
+    const im = new Image();
+    if (high) im.fetchPriority = "high";
+    const p = new Promise(res => { im.onload = () => { p.done = true; res(true); }; im.onerror = () => { p.failed = true; res(false); }; });
+    p.img = im;   /* held so the request is not dropped */
+    im.src = url;
+    lbLoads.set(url, p);
+  }
+  return lbLoads.get(url);
+}
+function lbMarkReady(url) { if (!lbReady(url)) { const p = Promise.resolve(true); p.done = true; lbLoads.set(url, p); } }
+function pageCopy(src) {
+  for (const im of document.querySelectorAll("#site img")) {
+    if (im.getAttribute("src") === src && im.complete && im.naturalWidth > 0) return { url: im.currentSrc || im.src, w: im.naturalWidth };
+  }
+  return null;
+}
+function lbReady(url) { const p = lbLoads.get(url); return !!(p && p.done); }
+function lightboxWidth() {   /* the width fitLightbox will set; before it has run, an estimate from the viewport */
+  if (lightboxFit) return lightboxFit.width;
+  return Math.round(window.innerWidth <= 640 ? window.innerWidth * 0.57 : Math.min(window.innerWidth, window.innerHeight * RATIO_W_H) * 0.65);
+}
+function lbVariant(src, small) {   /* the file for the drawn width, or the smallest copy; the JPG when there are none */
+  const m = IMG_SIZES[src];
+  if (!m || !m.w.length) return fullImage(src);
+  const want = lightboxWidth() * Math.min(window.devicePixelRatio || 1, LB_DPR_CAP);
+  const w = small ? m.w[0] : (m.w.find(x => x >= want) || m.w[m.w.length - 1]);
+  return src.replace(/\.[a-z]+$/i, "") + "_w" + w + ".webp";
+}
+function lbSetStale(on) {
+  clearTimeout(lbStaleTimer);
+  const lb = document.getElementById("lightbox"), img = document.getElementById("lightboxImg"), spin = document.getElementById("lightboxSpin");
+  if (!on) { lb.classList.remove("lb-stale"); return; }
+  lbStaleTimer = setTimeout(() => {
+    spin.style.left = (img.offsetLeft + img.offsetWidth / 2) + "px";
+    spin.style.top = (img.offsetTop + img.offsetHeight / 2) + "px";
+    lb.classList.add("lb-stale");
+  }, 200);
+}
+/* Show image n of the open item and mark its dot. */
 function showLightboxImage(n) {
   const src = lightboxImages[n];
   lightboxIndex = n;
-  const lbImg = document.getElementById("lightboxImg"), lbSrc = document.getElementById("lightboxSrc"), set = variantSrcset(src);
+  const token = ++lbToken;
+  const lbImg = document.getElementById("lightboxImg"), lbSrc = document.getElementById("lightboxSrc");
+  lbSrc.removeAttribute("srcset");   /* the file is chosen here (see above), not by the browser */
   lbImg.dataset.full = fullImage(src); lbImg.dataset.zoomed = "";
-  lbSrc.setAttribute("sizes", lightboxFit ? lightboxFit.width + "px" : Math.round(Math.min(window.innerWidth, window.innerHeight * RATIO_W_H)) + "px");
-  if (set) lbSrc.setAttribute("srcset", set); else lbSrc.removeAttribute("srcset");
-  lbImg.src = set ? src : fullImage(src);   /* the variants carry the detail; the JPG is the fallback */
   document.querySelectorAll("#lightboxDots button").forEach((b, k) => b.classList.toggle("on", k === n));
-  const next = lightboxImages[n + 1], m = next && IMG_SIZES[next];
-  if (m && m.w.length) {   /* the variant the browser will pick for the drawn width */
-    const want = (lightboxFit ? lightboxFit.width : 800) * (window.devicePixelRatio || 1);
-    new Image().src = next.replace(/\.[a-z]+$/i, "") + "_w" + (m.w.find(w => w >= want) || m.w[m.w.length - 1]) + ".webp";
+  let sharp = lbVariant(src), small = lbVariant(src, true);
+  lbImg.dataset.variant = sharp;   /* what the width called for, before a page copy may stand in for it */
+  const pc = pageCopy(src);   /* the copy a card or gallery cell on the page has already loaded */
+  if (pc) {
+    if (pc.w >= lightboxWidth() * Math.min(window.devicePixelRatio || 1, LB_DPR_CAP)) sharp = pc.url; else if (!lbReady(small)) small = pc.url;
+    lbMarkReady(pc.url);
   }
+  let shown = "";
+  const show = url => {
+    if (token !== lbToken || lbImg.dataset.zoomed || shown === sharp) return;
+    lbImg.onerror = () => { if (token === lbToken && lbImg.src.indexOf(".webp") > -1) lbImg.src = fullImage(src); };   /* no WebP support */
+    lbImg.src = url; shown = url; lbSetStale(false);
+  };
+  if (lbReady(sharp)) show(sharp);
+  else {
+    if (lbReady(small)) show(small);
+    else lbSetStale(true);
+    lbLoad(sharp, true).then(ok => ok ? show(sharp) : show(fullImage(src)));
+    if (small !== sharp) lbLoad(small, true).then(ok => { if (ok) show(small); });
+  }
+  lbSmalls.then(() => { if (token === lbToken) [n + 1, n - 1].forEach(k => { const s = lightboxImages[k]; if (s) lbLoad(lbVariant(s)); }); });   /* the neighbours, sharp, once every small copy is in */
   upgradeOnZoom();
+}
+let lbSmalls = Promise.resolve();   /* settles when the small copies of the open item's images are in */
+/* After the layout is measured: if the measured width calls for a different file than the estimate did, show that one. */
+function refreshLightboxImage() {
+  const src = lightboxImages[lightboxIndex], img = document.getElementById("lightboxImg");
+  if (src && !img.dataset.zoomed && img.dataset.variant !== lbVariant(src)) showLightboxImage(lightboxIndex);
 }
 function openLightbox(id, at) {   /* at: index of the first image shown, or "last" (2026-12: argument added) */
   const item = allItems().find(i => i.id === id);
@@ -350,7 +423,10 @@ function openLightbox(id, at) {   /* at: index of the first image shown, or "las
   lightboxImages = itemImages(item);
   document.getElementById("lightboxDots").innerHTML = lightboxImages.length < 2 ? '' :
     lightboxImages.map((_, k) => '<button aria-label="第' + (k + 1) + '幅" onclick="event.stopPropagation();showLightboxImage(' + k + ')"></button>').join('');
-  showLightboxImage(at === "last" ? lightboxImages.length - 1 : Math.min(at || 0, lightboxImages.length - 1));
+  const first = at === "last" ? lightboxImages.length - 1 : Math.min(at || 0, lightboxImages.length - 1);
+  let release; lbSmalls = new Promise(r => { release = r; });   /* 2026-12 (added): the neighbours' sharp copies wait for it */
+  showLightboxImage(first);   /* requests the first image's own copy before anything else */
+  release(Promise.all(lightboxImages.map(s => lbLoad(lbVariant(s, true)))));   /* then a small copy of every image, in parallel */
   document.getElementById("lightboxTitle").textContent = item.title || item.caption || '';
   document.getElementById("lightboxDesc").textContent = item.description || '';
   const linkEl = document.getElementById("lightboxArticleLink");
@@ -406,8 +482,8 @@ function fitLightbox() {
   }
   const width = lightboxFit.width;
   img.style.width = width + "px"; img.style.height = Math.round(width / ratio) + "px"; img.style.maxHeight = "none"; img.style.maxWidth = "none";
-  document.getElementById("lightboxSrc").setAttribute("sizes", width + "px");   /* the drawn width picks the variant */
   info.style.width = width + "px";
+  refreshLightboxImage();   /* 2026-12: replaces the sizes attribute; the lightbox now picks its file itself */
 }
 const RATIO_W_H = 3 / 4;   /* every standard and large image is 3:4 */
 function smallViewportHeight() {

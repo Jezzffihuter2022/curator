@@ -201,6 +201,12 @@ picture>source{display:none;}   /* 2026-12 (added): under display:contents the <
 .lightbox-dots button::before{content:"";width:10px;height:10px;border-radius:50%;background:rgba(245,240,232,0.45);transition:background 0.2s;}
 .lightbox-dots button.on::before,.lightbox-dots button:hover::before{background:#F5F0E8;}
 .lightbox-dots button:focus{outline:none;}.lightbox-dots button:focus-visible::before{background:#F5F0E8;}
+/* 2026-12 (added): while a slow image loads, the previous one is dimmed and a thin ring turns over its centre */
+.lightbox img{transition:opacity 0.2s;}
+.lightbox.lb-stale img{opacity:0.35;}
+.lightbox-spin{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border:2px solid rgba(245,240,232,0.25);border-top-color:#F5F0E8;border-radius:50%;pointer-events:none;display:none;}
+.lightbox.lb-stale .lightbox-spin{display:block;animation:lbspin 0.9s linear infinite;}
+@keyframes lbspin{to{transform:rotate(360deg);}}
 .lightbox img{flex-shrink:0;}   /* 2026-12 (added): on phones the taller info block must scroll, not squeeze the image */
 
 .footer{text-align:center;padding:48px 24px;border-top:1px solid var(--border);}
