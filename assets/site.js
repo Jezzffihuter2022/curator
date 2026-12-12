@@ -42,10 +42,10 @@ function renderChrome() {
 
     '<div class="lightbox" id="lightbox" onclick="closeLightbox(event)">' +
       '<button class="lightbox-close" onclick="closeLightbox(event)">✕</button>' +
-      '<button class="lightbox-nav lightbox-prev" id="lightboxPrev" onclick="event.stopPropagation();stepLightbox(-1)" aria-label="上一件">‹</button>' +
-      '<button class="lightbox-nav lightbox-next" id="lightboxNext" onclick="event.stopPropagation();stepLightbox(1)" aria-label="下一件">›</button>' +
+      '<button class="lightbox-nav lightbox-prev" id="lightboxPrev" onclick="event.stopPropagation();stepLightbox(-1)" aria-label="上一幅">‹</button>' +
+      '<button class="lightbox-nav lightbox-next" id="lightboxNext" onclick="event.stopPropagation();stepLightbox(1)" aria-label="下一幅">›</button>' +
       '<picture><source id="lightboxSrc" type="image/webp"><img id="lightboxImg" src="" alt=""></picture>' +
-      '<div class="lightbox-info"><div class="lightbox-title" id="lightboxTitle"></div><div class="lightbox-desc" id="lightboxDesc"></div>' +
+      '<div class="lightbox-info"><div class="lightbox-dots" id="lightboxDots"></div><div class="lightbox-title" id="lightboxTitle"></div><div class="lightbox-desc" id="lightboxDesc"></div>' +
         '<a id="lightboxArticleLink" href="#" style="display:none;margin-top:11px;padding:7px 20px;border:1px solid rgba(245,240,232,0.5);border-radius:2px;color:#F5F0E8;font-family:var(--serif);font-size:var(--fs-small);letter-spacing:2px;text-decoration:none;cursor:pointer;transition:background 0.2s;" onclick="articleFromLightbox(event)" onmouseover="this.style.background=\'rgba(245,240,232,0.1)\'" onmouseout="this.style.background=\'transparent\'">阅读札记</a>' +
       '</div>' +
     '</div>' +
@@ -148,6 +148,7 @@ function renderCard(item, index, hideTags) {
 let filters = { regalia: [], treasures: [] };
 let lightboxIds = [];   /* ids in the order the current page shows them */
 let lightboxCurrent = null;
+let lightboxImages = [], lightboxIndex = 0;   /* 2026-12 (added): the open item's images and the one shown */
 
 function renderCabinet() {
   const all = allItems();
@@ -313,21 +314,50 @@ function toggleFilter(k, v) { filters[k] = v === "all" ? [] : [v]; renderCollect
 function setHash(id) { history.replaceState(null, "", id ? "#" + id : location.pathname + location.search); }
 
 /* ---------- Lightbox ---------- */
-function openLightbox(id) {
-  const item = allItems().find(i => i.id === id);
-  if (!item || !item.image) return;
-  const lbImg = document.getElementById("lightboxImg"), lbSrc = document.getElementById("lightboxSrc"), set = variantSrcset(item.image);
-  lbImg.dataset.full = fullImage(item.image); lbImg.dataset.zoomed = "";
+/* 2026-12 (added). The images an item shows in the lightbox, in order: its own gallery list when it has one (items that
+   share an essay with another item), otherwise its cover followed by its essay's images that are not another item's cover. */
+function itemImages(item) {
+  return [...itemEssayImages(item), ...(item.galleryExtra || [])];   /* images not in any essay come last */
+}
+function itemEssayImages(item) {
+  if (item.gallery) return item.gallery;
+  const a = item.articleLink && collection.chronicles.find(c => c.id === item.articleLink);
+  if (!a) return [item.image];
+  const covers = new Set(allItems().filter(i => i.articleLink === a.id).map(i => i.image));
+  const rest = ["image", "image2", "image3", "image4", "image5", "image6", "image7", "image8"].map(k => a[k]).filter(s => s && !covers.has(s));
+  return [item.image, ...rest];
+}
+/* 2026-12 (added). Show image n of the open item, mark its dot, and fetch the next image in the background. */
+function showLightboxImage(n) {
+  const src = lightboxImages[n];
+  lightboxIndex = n;
+  const lbImg = document.getElementById("lightboxImg"), lbSrc = document.getElementById("lightboxSrc"), set = variantSrcset(src);
+  lbImg.dataset.full = fullImage(src); lbImg.dataset.zoomed = "";
   lbSrc.setAttribute("sizes", lightboxFit ? lightboxFit.width + "px" : Math.round(Math.min(window.innerWidth, window.innerHeight * RATIO_W_H)) + "px");
   if (set) lbSrc.setAttribute("srcset", set); else lbSrc.removeAttribute("srcset");
-  lbImg.src = set ? item.image : fullImage(item.image);   /* the variants carry the detail; the JPG is the fallback */
+  lbImg.src = set ? src : fullImage(src);   /* the variants carry the detail; the JPG is the fallback */
+  document.querySelectorAll("#lightboxDots button").forEach((b, k) => b.classList.toggle("on", k === n));
+  const next = lightboxImages[n + 1], m = next && IMG_SIZES[next];
+  if (m && m.w.length) {   /* the variant the browser will pick for the drawn width */
+    const want = (lightboxFit ? lightboxFit.width : 800) * (window.devicePixelRatio || 1);
+    new Image().src = next.replace(/\.[a-z]+$/i, "") + "_w" + (m.w.find(w => w >= want) || m.w[m.w.length - 1]) + ".webp";
+  }
+  upgradeOnZoom();
+}
+function openLightbox(id, at) {   /* at: index of the first image shown, or "last" (2026-12: argument added) */
+  const item = allItems().find(i => i.id === id);
+  if (!item || !item.image) return;
+  lightboxImages = itemImages(item);
+  document.getElementById("lightboxDots").innerHTML = lightboxImages.length < 2 ? '' :
+    lightboxImages.map((_, k) => '<button aria-label="第' + (k + 1) + '幅" onclick="event.stopPropagation();showLightboxImage(' + k + ')"></button>').join('');
+  showLightboxImage(at === "last" ? lightboxImages.length - 1 : Math.min(at || 0, lightboxImages.length - 1));
   document.getElementById("lightboxTitle").textContent = item.title || item.caption || '';
   document.getElementById("lightboxDesc").textContent = item.description || '';
   const linkEl = document.getElementById("lightboxArticleLink");
   if (item.articleLink) { linkEl.style.display = 'inline-block'; linkEl.href = articleUrl(item.articleLink); linkEl.dataset.article = item.articleLink; }
   else { linkEl.style.display = 'none'; }
   lightboxCurrent = id;
-  const canStep = lightboxIds.length > 1 && lightboxIds.includes(id);
+  const canStep = (lightboxIds.length > 1 && lightboxIds.includes(id)) || lightboxImages.length > 1;   /* 2026-12: or several images */
   document.getElementById("lightboxPrev").style.display = canStep ? 'block' : 'none';
   document.getElementById("lightboxNext").style.display = canStep ? 'block' : 'none';
   document.getElementById("articleModal").classList.remove("open");   /* one overlay at a time */
@@ -407,12 +437,27 @@ function prepareFonts() {
 }
 prepareFonts();
 
-/* Move to the previous (-1) or next (+1) item of the current page, wrapping round. */
+/* Move to the previous (-1) or next (+1) image of the open item; past its first or last image, to the previous or next
+   item of the current page (entered at its last or first image), wrapping round. (2026-12: image steps added) */
 function stepLightbox(d) {
+  const j = lightboxIndex + d, n = lightboxImages.length;
+  if (j >= 0 && j < n) { showLightboxImage(j); return; }
   const i = lightboxIds.indexOf(lightboxCurrent);
-  if (i < 0) return;
-  openLightbox(lightboxIds[(i + d + lightboxIds.length) % lightboxIds.length]);
+  if (i < 0 || lightboxIds.length < 2) { if (n > 1) showLightboxImage((j + n) % n); return; }
+  openLightbox(lightboxIds[(i + d + lightboxIds.length) % lightboxIds.length], d < 0 ? "last" : 0);
 }
+/* 2026-12 (added). A horizontal swipe on the lightbox steps like the arrows; not while pinch-zoomed in. */
+let swipeStart = null;
+document.addEventListener("touchstart", e => {
+  const lb = document.getElementById("lightbox");
+  swipeStart = lb && lb.classList.contains("open") && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+}, { passive: true });
+document.addEventListener("touchend", e => {
+  if (!swipeStart || e.changedTouches.length !== 1) return;
+  const dx = e.changedTouches[0].clientX - swipeStart.x, dy = e.changedTouches[0].clientY - swipeStart.y; swipeStart = null;
+  if (window.visualViewport && window.visualViewport.scale > 1.05) return;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) stepLightbox(dx < 0 ? 1 : -1);
+}, { passive: true });
 
 function closeLightbox(e) {
   if (e.target === document.getElementById("lightbox") || e.target.classList.contains('lightbox-close')) {
@@ -512,7 +557,7 @@ document.addEventListener("keydown", e => {
   if (document.getElementById("curatorNoteModal").classList.contains("open")) closeCuratorNote();
 });
 
-Object.assign(window, { openLightbox, closeLightbox, stepLightbox, openArticle, closeArticle, articleFromLightbox, itemFromArticle, toggleFilter,
+Object.assign(window, { openLightbox, closeLightbox, stepLightbox, showLightboxImage, openArticle, closeArticle, articleFromLightbox, itemFromArticle, toggleFilter,
   openCuratorNote, closeCuratorNote });
 
 renderChrome();

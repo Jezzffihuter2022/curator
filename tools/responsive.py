@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Produce the responsive WebP variants of every image the site shows, and their manifest.
 
-For each image referenced in assets/data.js (image, image2 ... image8), WebP copies are written next to it at the
+For each image referenced in assets/data.js (image, image2 ... image8, and the gallery and galleryExtra lists), WebP copies are written next to it at the
 widths in WIDTHS that the source can supply without upscaling: images/treasures/t001_standard.jpg gives
 t001_standard_w480.webp, _w800.webp and _w1200.webp. Where an item also has a _large.jpg (up to 2400 x 3200), the
 wider variants (_w1600, _w2400) are cut from that file, so the lightbox can still serve full detail. Sources are never
@@ -24,7 +24,11 @@ MANIFEST = os.path.join(ROOT, "assets", "img-sizes.js")
 
 def referenced_images():
     text = open(os.path.join(ROOT, "assets", "data.js"), encoding="utf-8").read()
-    return sorted(set(re.findall(r'\bimage[0-9]*:\s*"([^"]+)"', text)))
+    found = set(re.findall(r'\bimage[0-9]*:\s*"([^"]+)"', text))
+    # 2026-12 (added): lightbox gallery lists (gallery, galleryExtra) may name images that no image field references
+    for arr in re.findall(r'\bgallery(?:Extra)?:\s*\[([^\]]*)\]', text):
+        found.update(re.findall(r'"([^"]+)"', arr))
+    return sorted(found)
 
 
 def disk(path):
