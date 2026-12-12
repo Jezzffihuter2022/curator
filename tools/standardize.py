@@ -50,6 +50,10 @@ CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002
 # Detail photographs whose top strip shows the chain the object hangs from: the fraction of the height cut off before
 # the cut-out, just above the object's own ring.
 CROP_TOP = {"c016h": 0.04}
+# 2026-12 (added): cover photographs trimmed before processing, as fractions (left, top, right, bottom); t016 loses the box wall
+COVER_CROP = {"t016": (0.035, 0.035, 1.0, 1.0)}
+# 2026-12 (added): cut-out covers whose object reads too dark: midtones lifted by this gamma after the levels stretch
+LIFT = {"t009": 1.6}
 # 2026-12 (added): cut-out details kept in their own framing: the object is cut out and toned like its cover, then set back on
 # BG at the position and scale it had in the photograph, instead of being rescaled to FILL (curator: change only the ground).
 KEEP_FRAME = {"c002f", "c002g", "c002h", "c002i", "c002j", "c002k"}
@@ -304,6 +308,7 @@ def cut_out(im, iid, session):
     sub = cut.crop(bbox); alpha = sub.split()[3]
     rgb = sub.convert("RGB") if iid in KEEP_TONE else stretch(sub.convert("RGB"), alpha)
     if iid in NEUTRALIZE: rgb = neutralize(rgb, alpha, NEUTRALIZE[iid])
+    if iid in LIFT: rgb = rgb.point(lambda v: int(round(255 * (v / 255) ** (1 / LIFT[iid]))))   # 2026-12 (added)
     out = Image.merge("RGBA", (*rgb.split(), alpha)); out.info["bbox"] = bbox   # 2026-12: bbox kept for compose_in_place
     return out
 
@@ -399,6 +404,8 @@ def main(argv):
         if not os.path.exists(src): print(f"{iid}: original missing, skipped"); continue
         if os.path.exists(dst) and not force: continue
         im = ImageOps.exif_transpose(Image.open(src)).convert("RGB"); im.thumbnail((4096, 4096))   # full resolution
+        if iid in COVER_CROP:   # 2026-12 (added)
+            l, t, r, b = COVER_CROP[iid]; im = im.crop((int(l * im.width), int(t * im.height), int(r * im.width), int(b * im.height)))
         if session is None:
             from rembg import new_session; session = new_session(MODEL)
         large = dst.replace("_standard.jpg", "_large.jpg")
