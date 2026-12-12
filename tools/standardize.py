@@ -45,11 +45,16 @@ REMOVE_HANGER = {"r009", "r012", "r014"}
 # Garments photographed on a dress form: the pole and base below the form are removed, the form stays.
 REMOVE_STAND = {"r013"}
 # Detail photographs that show the whole object and whose cover is a cut-out are cut out the same way.
-CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002d", "c002e", "c015d",   # 2026-12: c002e (t012 oblique) added
+CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002d", "c002e", "c002f", "c002g", "c002h", "c002i", "c002j", "c002k", "c015d",   # 2026-12: c002e (t012 oblique), c002f-k (connectors, backs, front close-ups) added
                      "c016b", "c016c", "c016d", "c016e", "c016f", "c016g", "c016h"}
 # Detail photographs whose top strip shows the chain the object hangs from: the fraction of the height cut off before
 # the cut-out, just above the object's own ring.
 CROP_TOP = {"c016h": 0.04}
+# 2026-12 (added): cut-out details kept in their own framing: the object is cut out and toned like its cover, then set back on
+# BG at the position and scale it had in the photograph, instead of being rescaled to FILL (curator: change only the ground).
+KEEP_FRAME = {"c002f", "c002g", "c002h", "c002i", "c002j", "c002k"}
+# 2026-12 (added): target mean lightness (alpha-weighted) per detail, calibrated so the composite matches its cover (t001 100, t012 108 on the ground-difference measure).
+COVER_TONE = {"c002f": 90, "c002h": 86, "c002j": 87, "c002g": 96, "c002i": 91, "c002k": 99}   # calibrated so the cut-out reads as its cover
 # Photographs on black velvet kept in their own framing, with the velvet (and its lint) replaced by the site black
 # #161414: the object is cut out, dark velvet seen through openwork counts as ground, nothing is moved or rescaled.
 GROUND_SWAP = {"t018", "c017b", "c017c", "c017e", "c017f", "c017g"}   # 2026-12: c017e-g added (t030 details)
@@ -299,7 +304,30 @@ def cut_out(im, iid, session):
     sub = cut.crop(bbox); alpha = sub.split()[3]
     rgb = sub.convert("RGB") if iid in KEEP_TONE else stretch(sub.convert("RGB"), alpha)
     if iid in NEUTRALIZE: rgb = neutralize(rgb, alpha, NEUTRALIZE[iid])
-    return Image.merge("RGBA", (*rgb.split(), alpha))
+    out = Image.merge("RGBA", (*rgb.split(), alpha)); out.info["bbox"] = bbox   # 2026-12: bbox kept for compose_in_place
+    return out
+
+
+def cover_tone(sub, target):
+    """2026-12 (added). Scale a cut object's colour so that its mean lightness is target (on a light ground)."""
+    a = np.asarray(sub).astype(np.float32); obj = a[..., 3] > 128
+    if not obj.any(): return sub
+    a[..., :3] *= target / a[..., :3][obj].mean()
+    out = Image.fromarray(a.clip(0, 255).astype(np.uint8), "RGBA"); out.info["bbox"] = sub.info["bbox"]
+    return out
+
+
+def compose_in_place(sub, src_size, canvas_h):
+    """2026-12 (added). Set a cut object back where it lay in a 3:4 photograph of src_size, on BG with the usual shadow."""
+    cw, ch = int(round(canvas_h * RATIO)), canvas_h; k = ch / src_size[1]
+    x0, y0 = sub.info["bbox"][:2]; x, y = int(round(x0 * k)), int(round(y0 * k))
+    obj = sub.resize((max(1, int(round(sub.width * k))), max(1, int(round(sub.height * k)))), Image.LANCZOS)
+    canvas = Image.new("RGBA", (cw, ch), BG + (255,)); s = ch / 1600
+    shadow = Image.new("RGBA", (cw, ch), (0, 0, 0, 0))
+    shadow.paste(Image.new("RGBA", obj.size, (70, 55, 45, 70)), (x + int(6 * s), y + int(14 * s)), obj.split()[3])
+    canvas = Image.alpha_composite(canvas, shadow.filter(ImageFilter.GaussianBlur(22 * s)))
+    canvas.alpha_composite(obj, (x, y))
+    return canvas.convert("RGB")
 
 
 def compose(sub, iid, canvas_h):
@@ -327,7 +355,7 @@ def large_height(obj_w, obj_h):
 
 def chronicle_images():
     src = open(os.path.join(ROOT, "assets/data.js"), encoding="utf-8").read()
-    return sorted(set(re.findall(r'image\d:"/images/chronicles/(c\d+[a-z])(?:_standard)?\.jpg"', src)))
+    return sorted(set(re.findall(r'"/images/chronicles/(c\d+[a-z])(?:_standard)?\.jpg"', src)))   # 2026-12: gallery-only details too
 
 
 def main(argv):
@@ -346,6 +374,10 @@ def main(argv):
             if im.width > im.height: continue                       # landscape close-ups stay as they are
             if cid in CHRONICLE_CUT_OUT:
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
+                if cid in KEEP_FRAME:   # 2026-12 (added)
+                    sub = cut_out(im, cid, session)
+                    if cid in COVER_TONE: sub = cover_tone(sub, COVER_TONE[cid])
+                    compose_in_place(sub, im.size, H).save(dst, quality=88, optimize=True); print(f"{cid}: cut out in its own framing"); continue
                 compose(cut_out(im, cid, session), cid, H).save(dst, quality=88, optimize=True); print(f"{cid}: cut out like its cover"); continue
             if cid in GROUND_SWAP: im = ground_swap(im, session)
             if cid in TONE_MATCH: im = tone_match(im, TONE_MATCH[cid])   # 2026-12 (added)

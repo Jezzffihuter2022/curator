@@ -73,6 +73,7 @@ body{font-family:var(--serif);font-size:var(--fs-body);background:var(--bg-prima
 .item-card::before{content:'';position:absolute;top:0;left:15%;right:15%;height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);opacity:0;transition:opacity 0.35s;}
 .item-card:hover::before{opacity:0.6;}
 picture{display:contents;}   /* responsive <picture> wrappers lay out as if the <img> stood alone */
+picture>source{display:none;}   /* 2026-12 (added): under display:contents the <source> became an empty grid cell, so two-column article grids showed one column */
 .item-image{width:100%;background:var(--bg-warm);display:block;overflow:hidden;}
 .item-image img{width:100%;height:auto;display:block;transition:transform 0.6s;}
 .item-card:hover .item-image img{transform:scale(1.03);}
@@ -194,17 +195,13 @@ picture{display:contents;}   /* responsive <picture> wrappers lay out as if the 
    the row takes no height and the lightbox image keeps the size fitLightbox computes; a translucent dark pill behind the
    dots keeps them visible on the light grey-beige ground as on black and on photographs */
 .lightbox-info{position:relative;}
-.lightbox-dots{position:absolute;left:50%;transform:translateX(-50%);top:-32px;height:14px;padding:0 3px;border-radius:7px;background:rgba(22,20,20,0.32);display:flex;}
+.lightbox-dots{position:absolute;left:50%;transform:translateX(-50%);top:-36px;height:22px;padding:0 4px;border-radius:11px;background:rgba(22,20,20,0.32);display:flex;}   /* 2026-12: as tall as the title (22px) */
 .lightbox-dots:empty{display:none;}
-.lightbox-dots button{width:15px;height:14px;padding:0;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;}
-.lightbox-dots button::before{content:"";width:6px;height:6px;border-radius:50%;background:rgba(245,240,232,0.45);transition:background 0.2s;}
+.lightbox-dots button{width:24px;height:22px;padding:0;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;}   /* 2026-12: larger dots and click targets */
+.lightbox-dots button::before{content:"";width:10px;height:10px;border-radius:50%;background:rgba(245,240,232,0.45);transition:background 0.2s;}
 .lightbox-dots button.on::before,.lightbox-dots button:hover::before{background:#F5F0E8;}
 .lightbox-dots button:focus{outline:none;}.lightbox-dots button:focus-visible::before{background:#F5F0E8;}
 .lightbox img{flex-shrink:0;}   /* 2026-12 (added): on phones the taller info block must scroll, not squeeze the image */
-.lightbox-dots button{width:20px;height:14px;padding:0;border:none;background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;}
-.lightbox-dots button::before{content:"";width:6px;height:6px;border-radius:50%;background:rgba(245,240,232,0.3);transition:background 0.2s;}
-.lightbox-dots button.on::before,.lightbox-dots button:hover::before{background:#F5F0E8;}
-.lightbox-dots button:focus{outline:none;}.lightbox-dots button:focus-visible::before{background:#F5F0E8;}
 
 .footer{text-align:center;padding:48px 24px;border-top:1px solid var(--border);}
 .footer p{font-family:var(--serif);font-size:var(--fs-body);font-weight:500;color:var(--gold);letter-spacing:2px;}
@@ -240,7 +237,7 @@ picture{display:contents;}   /* responsive <picture> wrappers lay out as if the 
   .lightbox{display:none;padding:19px 3px 14px;overflow-y:auto;justify-content:flex-start;}
   .lightbox.open{display:flex;}
   .lightbox img{max-height:min(52vh, calc(100vh - 330px));max-width:100%;}
-  .lightbox-info{margin-top:7px;}.lightbox-dots{top:-27px;}   /* 2026-12: dots over the image edge */.lightbox-desc{font-size:18px;line-height:1.7;margin-top:4px;}   /* largest size at which the longest entry still fits with a full-width image on 390 px phones */
+  .lightbox-info{margin-top:7px;}.lightbox-dots{top:-31px;}   /* 2026-12: dots over the image edge */.lightbox-desc{font-size:18px;line-height:1.7;margin-top:4px;}   /* largest size at which the longest entry still fits with a full-width image on 390 px phones */
   #lightboxArticleLink{margin-top:8px !important;padding:6px 18px !important;}
   .lightbox-nav{padding:20px 8px;position:fixed;}.lightbox-prev{left:0;}.lightbox-next{right:0;}
   .lightbox-close{position:fixed;}
