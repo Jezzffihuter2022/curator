@@ -52,8 +52,11 @@ CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002
 CROP_TOP = {"c016h": 0.04}
 # Photographs on black velvet kept in their own framing, with the velvet (and its lint) replaced by the site black
 # #161414: the object is cut out, dark velvet seen through openwork counts as ground, nothing is moved or rescaled.
-GROUND_SWAP = {"t018", "c017b", "c017c"}
+GROUND_SWAP = {"t018", "c017b", "c017c", "c017e", "c017f", "c017g"}   # 2026-12: c017e-g added (t030 details)
 SWAP_GROUND = (22, 20, 20)
+# 2026-12 (added): ground-swapped details brought to the mean object lightness of their cover (t030_standard: 156), so
+# that stepping through an item's images in the lightbox does not change its tone. Only the object moves; the ground stays.
+TONE_MATCH = {"c017e": 156, "c017f": 156, "c017g": 156}
 # photographs on dark velvet whose ground is cleaned before fitting: lint and fibres are inpainted, the box rim and
 # lighter patches are flattened down to the velvet level; the objects themselves are untouched
 CLEAN_GROUND = {"t027", "c015b"}
@@ -198,6 +201,15 @@ def ground_swap(im, session):
     return Image.fromarray(out.clip(0, 255).astype(np.uint8))
 
 
+def tone_match(im, target):
+    """2026-12 (added). Scale the object's distance from SWAP_GROUND so that its mean lightness (pixels above 60) is target."""
+    g0 = np.array(SWAP_GROUND, np.float32); a = np.asarray(im).astype(np.float32)
+    lum = a.mean(2); obj = lum > 60
+    if not obj.any(): return im
+    out = g0 + (a - g0) * (target / lum[obj].mean())
+    return Image.fromarray(out.clip(0, 255).astype(np.uint8))
+
+
 def is_plain_background(im, mask):
     """True when the outer 5% of the photograph, excluding the object, is close to one colour."""
     a = np.asarray(im.convert("RGB")).astype(np.float32); h, w = a.shape[:2]; n = max(4, int(0.05 * min(h, w)))
@@ -336,6 +348,7 @@ def main(argv):
                 os.makedirs(os.path.dirname(dst), exist_ok=True)
                 compose(cut_out(im, cid, session), cid, H).save(dst, quality=88, optimize=True); print(f"{cid}: cut out like its cover"); continue
             if cid in GROUND_SWAP: im = ground_swap(im, session)
+            if cid in TONE_MATCH: im = tone_match(im, TONE_MATCH[cid])   # 2026-12 (added)
             if cid in CLEAN_GROUND: im = clean_ground(im)
             mask = object_mask(im, session)
             if cid not in CHRONICLE_FIT and not is_plain_background(im, mask): print(f"{cid}: textured background, left as it is"); continue
