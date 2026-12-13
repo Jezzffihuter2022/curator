@@ -25,7 +25,7 @@ RATIO = 3 / 4                 # width / height shared by most of the original ph
 W, H = 1200, 1600             # 3:4 canvas of the _standard image (cards, grids)
 LARGE_H = 3200                # the _large image (lightbox) is at most 2400 x 3200 and never upscales the source
 FILL = 0.84                   # the object fills this fraction of the limiting dimension
-KEEP_BACKGROUND = {"t021", "t015", "t019", "t016", "t027", "t003", "t022", "t026", "t018", "t014"}
+KEEP_BACKGROUND = {"t021", "t015", "t019", "t016", "t027", "t003", "t026", "t018", "t014"}   # 2026-12: t022 removed (cut out onto the light grey-beige ground, curator)
 MODEL = "birefnet-general-lite"
 RATIO_TOL = 0.015            # an original within this of RATIO is only resized
 # Per-item colour ranges (OpenCV HSV, H 0-179) removed from the segmentation mask, for
@@ -53,7 +53,7 @@ CROP_TOP = {"c016h": 0.04}
 # 2026-12 (added): cover photographs trimmed before processing, as fractions (left, top, right, bottom); t016 loses the box wall
 COVER_CROP = {"t016": (0.035, 0.035, 1.0, 1.0)}
 # 2026-12 (added): cut-out covers whose object reads too dark: midtones lifted by this gamma after the levels stretch
-LIFT = {"t009": 1.6}
+LIFT = {"t009": 1.6, "t022": 0.7}   # 2026-12: t022 below 1 darkens midtones to match the other jewellery covers
 # 2026-12 (added): cut-out details kept in their own framing: the object is cut out and toned like its cover, then set back on
 # BG at the position and scale it had in the photograph, instead of being rescaled to FILL (curator: change only the ground).
 KEEP_FRAME = {"c002f", "c002g", "c002h", "c002i", "c002j", "c002k"}
