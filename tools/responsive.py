@@ -3,7 +3,7 @@
 
 For each image referenced in assets/data.js (image, image2 ... image8, and the gallery and galleryExtra lists), WebP copies are written next to it at the
 widths in WIDTHS that the source can supply without upscaling: images/treasures/t001_standard.jpg gives
-t001_standard_w480.webp, _w800.webp and _w1200.webp. Where an item also has a _large.jpg (up to 2400 x 3200), the
+t001_standard_w320.webp, _w480.webp, _w800.webp and _w1200.webp. Where an item also has a _large.jpg (up to 2400 x 3200), the
 wider variants (_w1600, _w2400) are cut from that file, so the lightbox can still serve full detail. Sources are never
 modified. The manifest assets/img-sizes.js maps each referenced path to the widths written and to the largest file
 (the "full" image, loaded only when the visitor zooms in). site.js builds srcset/sizes from it, so the browser picks
@@ -17,7 +17,7 @@ import json, os, re, sys
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-WIDTHS = (480, 800, 1200, 1600, 2400)
+WIDTHS = (320, 480, 800, 1200, 1600, 2400)   # 2026-12: 320 added for phone gallery thumbnails (about 120 px drawn, 240 px at the 2x cap)
 QUALITY = 80
 MANIFEST = os.path.join(ROOT, "assets", "img-sizes.js")
 

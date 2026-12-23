@@ -95,11 +95,14 @@ function parseYear(y) {
    those widths and whose sizes says how wide the image is drawn in that layout, so the browser downloads the
    smallest copy that fills the space at the screen's pixel density. The original JPG stays as the fallback src. */
 const IMG_SIZES = window.IMG_SIZES || {};
+/* 2026-12 (changed): the phone entries now give the drawn width, page edges, gaps and card padding taken off
+   (measured on 390, 402 and 440 px screens, rounded up), instead of 50vw, 34vw and 100vw; with the density cap below
+   a 372 px article image on a 402 px phone gets the 800 px file, no longer the 1200 px one. */
 const SIZES = {
-  card: "(max-width: 1239px) 50vw, 300px",               /* two columns on phones and mid widths, 297 px cards from 1240 px */
-  gallery: "(max-width: 640px) 34vw, (max-width: 1239px) 25vw, 310px",
-  articleHalf: "(max-width: 640px) 100vw, 360px",         /* two-column article grids; one column on phones */
-  articleFull: "(max-width: 640px) 100vw, 720px",
+  card: "(max-width: 640px) calc(50vw - 36px), (max-width: 1239px) 50vw, 300px",   /* two columns on phones and mid widths, 297 px cards from 1240 px */
+  gallery: "(max-width: 640px) calc(33.4vw - 13px), (max-width: 1239px) 25vw, 310px",
+  articleHalf: "(max-width: 640px) calc(100vw - 30px), 360px",   /* two-column article grids; one column on phones */
+  articleFull: "(max-width: 640px) calc(100vw - 30px), 720px",
 };
 function variantSrcset(src) {
   const m = IMG_SIZES[src];
@@ -108,10 +111,20 @@ function variantSrcset(src) {
   return m.w.map(w => stem + "_w" + w + ".webp " + w + "w").join(", ");
 }
 function fullImage(src) { const m = IMG_SIZES[src]; return m ? m.full : src; }
+/* 2026-12 (added): page images follow the lightbox's density cap (LB_DPR_CAP, 2). On a 3x phone the browser would
+   otherwise fetch a copy three times the drawn width; each length in `sizes` is scaled by cap/dpr so that it fetches
+   one about twice the drawn width (a 195 px card on a 3x phone gets the 480 px file instead of the 800 px one). At
+   phone viewing distance the difference cannot be seen, and pinch-zoom still swaps in the full file (upgradeImage). */
+const PAGE_DPR_FACTOR = Math.min(1, 2 / (window.devicePixelRatio || 1));
+function cappedSizes(sizes) {
+  if (PAGE_DPR_FACTOR >= 1) return sizes;
+  const k = PAGE_DPR_FACTOR.toFixed(3);
+  return sizes.split(/,\s*(?![^()]*\))/).map(part => part.trim().replace(/(calc\([^()]*\)|\S+)$/, len => "calc(" + len.replace(/^calc/, "") + " * " + k + ")")).join(", ");
+}
 function picture(src, sizes, attrs) {
   const set = variantSrcset(src);
   const img = '<img src="' + src + '" data-full="' + fullImage(src) + '" ' + (attrs || '') + '>';
-  return set ? '<picture><source type="image/webp" srcset="' + set + '" sizes="' + sizes + '">' + img + '</picture>' : img;
+  return set ? '<picture><source type="image/webp" srcset="' + set + '" sizes="' + cappedSizes(sizes) + '">' + img + '</picture>' : img;   /* 2026-12: cappedSizes (was sizes) */
 }
 /* Pinch-zoom does not make browsers fetch a larger srcset candidate, so once the visitor zooms in (visual viewport
    scale above 1.15) the lightbox image and the open article's images are replaced by their full-size file. The full
@@ -366,7 +379,9 @@ function lbVariant(src, small) {   /* the file for the drawn width, or the small
   const m = IMG_SIZES[src];
   if (!m || !m.w.length) return fullImage(src);
   const want = lightboxWidth() * Math.min(window.devicePixelRatio || 1, LB_DPR_CAP);
-  const w = small ? m.w[0] : (m.w.find(x => x >= want) || m.w[m.w.length - 1]);
+  /* 2026-12 (changed): the small copy stays the 480 px file (was m.w[0]); with the 320 px variants added for page
+     thumbnails, m.w[0] would make a phone fetch a 320 px preview and then the 480 px sharp copy of every image */
+  const w = small ? (m.w.find(x => x >= 480) || m.w[m.w.length - 1]) : (m.w.find(x => x >= want) || m.w[m.w.length - 1]);
   return src.replace(/\.[a-z]+$/i, "") + "_w" + w + ".webp";
 }
 function lbSetStale(on) {
