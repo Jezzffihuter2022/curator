@@ -39,7 +39,7 @@ KEEP_TONE = {"t030"}
 BG_OVERRIDE = {"r009": (22, 20, 20), "t029": (22, 20, 20), "t030": (22, 20, 20)}   # pale or silver objects sit on black
 # Pendants whose chain left the photograph at the top edge: the object is set against the top of the canvas so the chain
 # runs off the frame instead of ending in the ground.
-TOP_ALIGN = {"t029", "t030"}
+TOP_ALIGN = {"t029", "t030", "t025"}   # 2026-12: t025 added (front reshot 2026-12-23)
 # Garments photographed on a hanger: the hook above the shoulders is removed.
 REMOVE_HANGER = {"r009", "r012", "r014"}
 # Garments photographed on a dress form: the pole and base below the form are removed, the form stays.
@@ -50,6 +50,9 @@ CHRONICLE_CUT_OUT = {"c004b", "c012b", "c012c", "c012d", "c002b", "c002c", "c002
 # Detail photographs whose top strip shows the chain the object hangs from: the fraction of the height cut off before
 # the cut-out, just above the object's own ring.
 CROP_TOP = {"c016h": 0.04}
+# 2026-12 (added): per-channel gains applied to a cover photograph before processing, measured on its background so that
+# the background reads neutral (t025: the 2026-12-23 reshoot has a cool cast, background RGB about 190, 196, 196)
+WB_GAIN = {"t025": (1.020, 0.989, 0.992)}
 # 2026-12 (added): cover photographs trimmed before processing, as fractions (left, top, right, bottom); t016 loses the box wall
 COVER_CROP = {"t016": (0.035, 0.035, 1.0, 1.0)}
 # 2026-12 (added): cut-out covers whose object reads too dark: midtones lifted by this gamma after the levels stretch
@@ -404,6 +407,8 @@ def main(argv):
         if not os.path.exists(src): print(f"{iid}: original missing, skipped"); continue
         if os.path.exists(dst) and not force: continue
         im = ImageOps.exif_transpose(Image.open(src)).convert("RGB"); im.thumbnail((4096, 4096))   # full resolution
+        if iid in WB_GAIN:   # 2026-12 (added)
+            im = Image.fromarray(np.clip(np.asarray(im).astype(np.float32) * np.array(WB_GAIN[iid], np.float32), 0, 255).astype(np.uint8))
         if iid in COVER_CROP:   # 2026-12 (added)
             l, t, r, b = COVER_CROP[iid]; im = im.crop((int(l * im.width), int(t * im.height), int(r * im.width), int(b * im.height)))
         if session is None:
