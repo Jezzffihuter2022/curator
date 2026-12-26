@@ -62,7 +62,7 @@ def heavy_text():
     (descriptions, excerpts, notes) stays in the 400 face only."""
     data = open(os.path.join(ROOT, "assets", "data.js"), encoding="utf-8").read()
     parts = re.findall(r'\b(?:id|title|deck|origin|year|type|group|label|name|heading|subtitle):\s*"([^"]*)"', data)
-    parts += re.findall(r"<strong>(.*?)</strong>", data)
+    parts += re.findall(r"<strong[^>]*>(.*?)</strong>", data)  # 2026-12-26: also match <strong class='obj'>
     files = [os.path.join(ROOT, "assets", "site.js")]
     files += glob.glob(os.path.join(ROOT, "*.html")) + glob.glob(os.path.join(ROOT, "*", "index.html"))
     return "".join(parts) + "".join(open(f, encoding="utf-8").read() for f in files)

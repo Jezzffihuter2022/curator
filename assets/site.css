@@ -134,6 +134,8 @@ picture>source{display:none;}   /* 2026-12 (added): under display:contents the <
 .text-count-line{font-family:var(--latin);font-size:var(--fs-small);color:var(--text-muted);margin-top:6px;}
 .text-body{font-size:var(--fs-body);line-height:2.1;color:var(--text-secondary);text-align:justify;}
 .text-body strong{color:var(--item-title);font-weight:500;}
+/* 2026-12-26 (added): centered object heading in essays that cover two or more collection items. */
+.text-body strong.obj,.article-modal-body strong.obj{display:block;text-align:center;letter-spacing:0.15em;margin:0.3em 0 0.6em;}
 .text-link{font-size:var(--fs-small);color:var(--text-muted);margin-top:6px;}
 
 @media(max-width:640px){.article-img-side,.article-img-grid4,.article-img-grid6,.article-img-grid3left{grid-template-columns:1fr;}}
