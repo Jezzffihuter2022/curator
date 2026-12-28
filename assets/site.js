@@ -628,9 +628,10 @@ function openArticle(id) {
   setHash(id);
 }
 
-/* 2026-12 (added). One item's image group in a per-object essay: one image at half width, three in a row, otherwise two columns. */
+/* 2026-12 (added). One item's image group in a per-object essay: one image at half width, three in a row, otherwise two columns.
+   Phones: a single column, except groups of four or more, which keep two columns so the text is not pushed several screens down. */
 function objImagesEl(srcs, imgEl) {
-  const cls = srcs.length === 1 ? " one" : srcs.length === 3 ? " three" : "";
+  const cls = srcs.length === 1 ? " one" : srcs.length === 3 ? " three" : srcs.length >= 4 ? " many" : "";   /* many: two columns on phones too */
   return '<div class="article-obj-imgs' + cls + '">' + srcs.map(imgEl).join('') + '</div>';
 }
 /* Insert each item's images after its centred heading (<strong class='obj'>), in order; 合论 gets none. */

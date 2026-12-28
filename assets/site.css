@@ -140,6 +140,7 @@ picture>source{display:none;}   /* 2026-12 (added): under display:contents the <
 .text-link{font-size:var(--fs-small);color:var(--text-muted);margin-top:6px;}
 
 @media(max-width:640px){.article-img-side,.article-img-grid4,.article-img-grid6,.article-img-grid3left,.article-obj-imgs,.article-obj-imgs.three{grid-template-columns:1fr;}}
+@media(max-width:640px){.article-obj-imgs.many{grid-template-columns:1fr 1fr;gap:8px;}.article-obj-imgs.one{max-width:none;}}
 .article-modal-title{font-family:var(--serif);font-size:var(--fs-title);font-weight:700;color:var(--item-title);line-height:1.7;margin-bottom:8px;text-align:center;}
 .article-modal-date{font-family:var(--latin);font-size:var(--fs-body);color:var(--text-muted);font-style:italic;margin-bottom:20px;text-align:center;}
 .article-modal-date:empty{margin-bottom:16px;}
