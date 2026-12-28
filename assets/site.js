@@ -338,7 +338,9 @@ function itemEssayImages(item) {
   const a = item.articleLink && collection.chronicles.find(c => c.id === item.articleLink);
   if (!a) return [item.image];
   const covers = new Set(allItems().filter(i => i.articleLink === a.id).map(i => i.image));
-  const rest = ["image", "image2", "image3", "image4", "image5", "image6", "image7", "image8"].map(k => a[k]).filter(s => s && !covers.has(s));
+  const rest = ["image", "image2", "image3", "image4", "image5", "image6", "image7", "image8"].map(k => a[k])
+    .concat(a.introImages || [], ...(a.objImages || []))   /* 2026-12 (added): per-object essays list their images here */
+    .filter((s, i, all) => s && !covers.has(s) && all.indexOf(s) === i);
   return [item.image, ...rest];
 }
 /* 2026-12 (rewritten for speed). The lightbox picks its file itself instead of leaving the choice to a srcset:
@@ -583,7 +585,7 @@ function itemFromArticle(e, id) {
 function openArticle(id) {
   const a = collection.chronicles.find(c => c.id === id); if (!a) return;
   const container = document.getElementById("articleImgContainer");
-  const half = ["side", "grid4", "grid6", "grid3left"].includes(a.imageLayout);
+  const half = ["side", "grid4", "grid6", "grid3left", "objects"].includes(a.imageLayout);
   const imgEl = src => picture(src, half ? SIZES.articleHalf : SIZES.articleFull, 'alt="" loading="lazy"');
   const imgs = [a.image, a.image2, a.image3, a.image4, a.image5, a.image6, a.image7, a.image8].filter(Boolean);
   if (a.imageLayout === "stack") {
@@ -594,6 +596,10 @@ function openArticle(id) {
     container.innerHTML = '<div class="article-img-grid4">' + imgs.slice(0, 4).map(imgEl).join('') + '</div>';
   } else if (a.imageLayout === "grid6") {
     container.innerHTML = '<div class="article-img-grid6">' + imgs.map(imgEl).join('') + '</div>';
+  } else if (a.imageLayout === "objects") {
+    /* 2026-12 (added). Essays on two or more items: each item's images follow its centred heading (see below);
+       only the shared opening images, if any, sit above the text. */
+    container.innerHTML = (a.introImages || []).length ? objImagesEl(a.introImages, imgEl) : '';
   } else if (a.imageLayout === "grid3left") {
     container.innerHTML = '<div class="article-img-grid3left">' +
       '<div class="article-img-grid3left-main">' + imgEl(a.image) + '</div>' +
@@ -606,7 +612,7 @@ function openArticle(id) {
   }
   document.getElementById("articleTitle").textContent = a.title;
   document.getElementById("articleDate").textContent = "";
-  document.getElementById("articleBody").innerHTML = a.excerpt;
+  document.getElementById("articleBody").innerHTML = a.imageLayout === "objects" ? withObjImages(a, imgEl) : a.excerpt;
 
   /* Items that point to this article (via articleLink) are listed back here. */
   const linked = allItems().filter(i => i.articleLink === id).sort((x, y) => parseYear(x.year) - parseYear(y.year));
@@ -620,6 +626,18 @@ function openArticle(id) {
   document.getElementById("articleModal").classList.add("open");
   document.body.style.overflow = "hidden";
   setHash(id);
+}
+
+/* 2026-12 (added). One item's image group in a per-object essay: one image at half width, three in a row, otherwise two columns. */
+function objImagesEl(srcs, imgEl) {
+  const cls = srcs.length === 1 ? " one" : srcs.length === 3 ? " three" : "";
+  return '<div class="article-obj-imgs' + cls + '">' + srcs.map(imgEl).join('') + '</div>';
+}
+/* Insert each item's images after its centred heading (<strong class='obj'>), in order; 合论 gets none. */
+function withObjImages(a, imgEl) {
+  let k = 0;
+  return a.excerpt.replace(/<strong class='obj'>([^<]*)<\/strong>/g, (m, name) =>
+    name === "合论" || !(a.objImages || [])[k] ? m : m + objImagesEl(a.objImages[k++], imgEl));
 }
 
 function closeArticle(e) {
