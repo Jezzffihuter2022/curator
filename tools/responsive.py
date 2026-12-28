@@ -28,6 +28,9 @@ def referenced_images():
     # 2026-12 (added): lightbox gallery lists (gallery, galleryExtra) may name images that no image field references
     for arr in re.findall(r'\bgallery(?:Extra)?:\s*\[([^\]]*)\]', text):
         found.update(re.findall(r'"([^"]+)"', arr))
+    # 2026-12 (added): per-object essay images (introImages, objImages; objImages is a list of lists)
+    for arr in re.findall(r'\b(?:introImages|objImages):\s*(\[[^=]*?\]\]?)\s*,', text):
+        found.update(re.findall(r'"([^"]+)"', arr))
     return sorted(found)
 
 
